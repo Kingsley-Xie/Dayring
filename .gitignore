@@ -1,0 +1,15 @@
+# SwiftPM & Xcode build outputs
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+*.xcworkspace/
+
+# macOS metadata
+.DS_Store
+
+# Third-party audio assets (Pixabay License permits bundling in compiled Releases,
+# but does NOT permit redistributing standalone raw audio files in source repositories).
+# Source builds automatically fall back to Dayline's built-in pure-DSP sound effects.
+Resources/completion.wav
+Resources/timejump.wav
