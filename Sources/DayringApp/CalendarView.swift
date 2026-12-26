@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import DaylineCore
+import DayringCore
 
 private enum ResizeEdge {
     case leading
@@ -684,7 +684,7 @@ private struct MonthDayCell: View {
                         .fill(accent)
                         .frame(width: 5.5, height: 5.5)
                 } else {
-                    // Inline completion checkbox matching Dayline's circular style
+                    // Inline completion checkbox matching Dayring's circular style
                     TactileCheckbox(
                         isCompleted: item.isCompleted,
                         accentColor: accent,

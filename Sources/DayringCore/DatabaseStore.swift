@@ -25,15 +25,38 @@ public final class DatabaseStore {
     private let lock = NSRecursiveLock()
 
     public static func defaultDatabasePath() -> String {
-        if let env = ProcessInfo.processInfo.environment["DAYLINE_DB_PATH"], !env.isEmpty {
+        if let env = ProcessInfo.processInfo.environment["DAYRING_DB_PATH"], !env.isEmpty {
             return env
+        }
+        if let legacyEnv = ProcessInfo.processInfo.environment["DAYLINE_DB_PATH"], !legacyEnv.isEmpty {
+            return legacyEnv
         }
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return appSupport
-            .appendingPathComponent("Dayline", isDirectory: true)
-            .appendingPathComponent("dayline.sqlite")
-            .path
+        let targetDir = appSupport.appendingPathComponent("Dayring", isDirectory: true)
+        let targetDB = targetDir.appendingPathComponent("dayring.sqlite")
+        let legacyDir = appSupport.appendingPathComponent("Dayline", isDirectory: true)
+        let legacyDB = legacyDir.appendingPathComponent("dayline.sqlite")
+        migrateLegacyDatabaseIfNeeded(from: legacyDB, to: targetDB)
+        return targetDB.path
+    }
+
+    private static func migrateLegacyDatabaseIfNeeded(from legacyDB: URL, to targetDB: URL) {
+        let fm = FileManager.default
+        guard !fm.fileExists(atPath: targetDB.path), fm.fileExists(atPath: legacyDB.path) else { return }
+        let targetDir = targetDB.deletingLastPathComponent()
+        do {
+            try fm.createDirectory(at: targetDir, withIntermediateDirectories: true)
+            for suffix in ["", "-wal", "-shm"] {
+                let src = URL(fileURLWithPath: legacyDB.path + suffix)
+                let dst = URL(fileURLWithPath: targetDB.path + suffix)
+                if fm.fileExists(atPath: src.path) && !fm.fileExists(atPath: dst.path) {
+                    try fm.copyItem(at: src, to: dst)
+                }
+            }
+        } catch {
+            // Best-effort copy; keep legacy directory intact as backup.
+        }
     }
 
     public init(path: String = DatabaseStore.defaultDatabasePath()) throws {
@@ -275,7 +298,7 @@ public final class DatabaseStore {
                     updatedAt: now
                 ),
                 TaskItem(
-                    title: "欢迎使用 Dayline",
+                    title: "欢迎使用 Dayring",
                     date: today,
                     isCompleted: true,
                     colorKey: "emerald",

@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 struct ItemEditorSheet: View {
     @ObservedObject var state: AppState

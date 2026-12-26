@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 private enum DateGroupBucket: String, CaseIterable {
     case overdue = "已过期"
@@ -13,6 +13,7 @@ struct QuadrantView: View {
     @Namespace private var dateModeNS
     @State private var showCompleted: Bool = false
     @State private var editingItem: TaskItem? = nil
+    @State private var showNewItemSheet: Bool = false
 
     private var displayMode: QuadrantDateMode { state.quadrantDateMode }
 
@@ -64,6 +65,20 @@ struct QuadrantView: View {
                         .background(Capsule().fill(showCompleted ? Palette.recessedStrong : Palette.recessed))
                 }
                 .buttonStyle(.plain)
+
+                Button {
+                    showNewItemSheet = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Palette.recessed))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("n", modifiers: .command)
+                .help("新建任务 (⌘N)")
+                .accessibilityLabel("新建任务")
             }
 
             // Single unified architectural paper sheet divided by 1pt hairline crosshair axes
@@ -107,6 +122,9 @@ struct QuadrantView: View {
         .padding(.vertical, 24)
         .sheet(item: $editingItem) { item in
             ItemEditorSheet(state: state, existingItem: item)
+        }
+        .sheet(isPresented: $showNewItemSheet) {
+            ItemEditorSheet(state: state)
         }
     }
 }

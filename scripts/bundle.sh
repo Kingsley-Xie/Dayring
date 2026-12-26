@@ -11,7 +11,7 @@ swift build -c release --triple x86_64-apple-macosx14.0
 X86_BIN="$(swift build -c release --triple x86_64-apple-macosx14.0 --show-bin-path)"
 
 BUILD_DIR="$ROOT/build"
-APP_DIR="$BUILD_DIR/Dayline.app"
+APP_DIR="$BUILD_DIR/Dayring.app"
 CONTENTS="$APP_DIR/Contents"
 MACOS="$CONTENTS/MacOS"
 RESOURCES="$CONTENTS/Resources"
@@ -19,15 +19,15 @@ RESOURCES="$CONTENTS/Resources"
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS" "$RESOURCES"
 
-lipo -create "$ARM_BIN/DaylineApp" "$X86_BIN/DaylineApp" -output "$MACOS/DaylineApp"
-lipo -create "$ARM_BIN/dayline" "$X86_BIN/dayline" -output "$MACOS/dayline"
-chmod +x "$MACOS/DaylineApp" "$MACOS/dayline"
+lipo -create "$ARM_BIN/DayringApp" "$X86_BIN/DayringApp" -output "$MACOS/DayringApp"
+lipo -create "$ARM_BIN/dayring" "$X86_BIN/dayring" -output "$MACOS/dayring"
+chmod +x "$MACOS/DayringApp" "$MACOS/dayring"
 
 echo "==> Stripping local symbols..."
-strip -x "$MACOS/DaylineApp" "$MACOS/dayline"
+strip -x "$MACOS/DayringApp" "$MACOS/dayring"
 
 echo "==> Verifying architectures..."
-lipo -info "$MACOS/DaylineApp" "$MACOS/dayline"
+lipo -info "$MACOS/DayringApp" "$MACOS/dayring"
 
 if [ -d "$ROOT/Resources" ]; then
     cp -f "$ROOT/Resources/"* "$RESOURCES/" 2>/dev/null || true
@@ -395,17 +395,17 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
     <key>CFBundleDevelopmentRegion</key>
     <string>zh_CN</string>
     <key>CFBundleExecutable</key>
-    <string>DaylineApp</string>
+    <string>DayringApp</string>
     <key>CFBundleIdentifier</key>
-    <string>com.dayline.app</string>
+    <string>com.dayring.app</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleIconFile</key>
     <string>AppIcon</string>
     <key>CFBundleName</key>
-    <string>Dayline</string>
+    <string>Dayring</string>
     <key>CFBundleDisplayName</key>
-    <string>Dayline</string>
+    <string>Dayring</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -426,7 +426,7 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
 </plist>
 PLIST
 
-echo "==> Ad-hoc signing Dayline.app..."
+echo "==> Ad-hoc signing Dayring.app..."
 codesign --force --deep --sign - "$APP_DIR"
 codesign --verify --deep --strict "$APP_DIR"
 

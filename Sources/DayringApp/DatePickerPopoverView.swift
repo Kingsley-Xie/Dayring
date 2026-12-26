@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 enum DraftTimeMode: String, CaseIterable {
     case range = "时段"

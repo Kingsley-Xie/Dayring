@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import DaylineCore
+import DayringCore
 
 /// Native IME-safe single-line title input that highlights recognized natural-language
 /// date/time expressions in crisp pine green in real time without disrupting Chinese Pinyin composition.

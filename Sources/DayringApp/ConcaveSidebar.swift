@@ -89,9 +89,7 @@ struct ConcaveSidebar: View {
     @State private var hoveredTab: NavTab? = nil
 
     private let railWidth: CGFloat = 70
-    private let brandTopPadding: CGFloat = 46
-    private let brandHeight: CGFloat = 32
-    private let brandToIconsGap: CGFloat = 24
+    private let iconsTopPadding: CGFloat = 62
     private let itemHeight: CGFloat = 44
     private let itemSpacing: CGFloat = 10
     private let bottomPadding: CGFloat = 22
@@ -101,8 +99,7 @@ struct ConcaveSidebar: View {
             return totalHeight - bottomPadding - itemHeight / 2.0
         }
         let idx = NavTab.primaryTabs.firstIndex(of: tab) ?? 0
-        let firstTop = brandTopPadding + brandHeight + brandToIconsGap
-        return firstTop + CGFloat(idx) * (itemHeight + itemSpacing) + itemHeight / 2.0
+        return iconsTopPadding + CGFloat(idx) * (itemHeight + itemSpacing) + itemHeight / 2.0
     }
 
     var body: some View {
@@ -130,18 +127,12 @@ struct ConcaveSidebar: View {
                 }
 
                 VStack(spacing: 0) {
-                    brandMark
-                        .padding(.top, brandTopPadding)
-                        .frame(height: brandTopPadding + brandHeight, alignment: .top)
-
-                    Spacer()
-                        .frame(height: brandToIconsGap)
-
                     VStack(spacing: itemSpacing) {
                         ForEach(NavTab.primaryTabs) { tab in
                             iconButton(for: tab)
                         }
                     }
+                    .padding(.top, iconsTopPadding)
 
                     Spacer()
 
@@ -172,24 +163,6 @@ struct ConcaveSidebar: View {
         }
         .frame(width: railWidth)
         .zIndex(20)
-    }
-
-    private var brandMark: some View {
-        ZStack {
-            Circle()
-                .fill(Color.white.opacity(0.07))
-                .frame(width: 30, height: 30)
-            Circle()
-                .trim(from: 0.08, to: 0.72)
-                .stroke(Color.white.opacity(0.88), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                .frame(width: 14, height: 14)
-                .rotationEffect(.degrees(-90))
-            Circle()
-                .fill(Palette.accentWarm)
-                .frame(width: 4.5, height: 4.5)
-                .offset(x: -4.8, y: -4.8)
-        }
-        .accessibilityLabel("Dayline")
     }
 
     private func iconButton(for tab: NavTab) -> some View {

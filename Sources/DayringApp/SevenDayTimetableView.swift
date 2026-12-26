@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 struct TimetableCreateSlot: Identifiable {
     let id = UUID()

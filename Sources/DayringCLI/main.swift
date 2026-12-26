@@ -1,5 +1,5 @@
 import Foundation
-import DaylineCore
+import DayringCore
 
 struct CLIResponse<T: Encodable>: Encodable {
     let ok: Bool
@@ -40,25 +40,25 @@ private func printJSON<T: Encodable>(_ value: T) throws {
 
 private func printHelp() {
     let text = """
-    dayline — Dayline 命令行接口 (M1)
+    dayring — Dayring（环计划）命令行接口
 
     用法:
-      dayline today [--json]
-      dayline list [--date YYYY-MM-DD] [--json]
-      dayline routines [--json]
-      dayline add --title <标题> [--date YYYY-MM-DD | --undated] [--time HH:MM | --start HH:MM [--end HH:MM]]
+      dayring today [--json]
+      dayring list [--date YYYY-MM-DD] [--json]
+      dayring routines [--json]
+      dayring add --title <标题> [--date YYYY-MM-DD | --undated] [--time HH:MM | --start HH:MM [--end HH:MM]]
                   [--repeat <none|daily|weekdays|weekly|monthly>]
                   [--notes <备注>] [--important] [--urgent] [--color <色板名>] [--icon <SF图标>] [--json]
-      dayline done <id或前缀> [--json]
-      dayline delete <id或前缀> [--json]
-      dayline anniversary list [--json]
-      dayline anniversary add --title <标题> --date YYYY-MM-DD [--lunar] [--leap]
+      dayring done <id或前缀> [--json]
+      dayring delete <id或前缀> [--json]
+      dayring anniversary list [--json]
+      dayring anniversary add --title <标题> --date YYYY-MM-DD [--lunar] [--leap]
                               [--countup] [--yearly] [--pin] [--color <色板名>] [--json]
-      dayline anniversary delete <id或前缀> [--json]
-      dayline --help
+      dayring anniversary delete <id或前缀> [--json]
+      dayring --help
 
     色板名: terracotta, emerald, cobalt, amber, berry, rose
-    环境变量: DAYLINE_DB_PATH 可覆盖默认数据库路径
+    环境变量: DAYRING_DB_PATH 可覆盖默认数据库路径（兼容旧变量 DAYLINE_DB_PATH）
     """
     print(text)
 }
@@ -283,7 +283,7 @@ private func run() throws {
         }
 
     default:
-        throw CLIError.invalidArguments("未知命令: \(command)。运行 `dayline --help` 查看帮助。")
+        throw CLIError.invalidArguments("未知命令: \(command)。运行 `dayring --help` 查看帮助。")
     }
 }
 

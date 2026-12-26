@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 private struct CornerQuadrantMetrics: Equatable {
     let scale: CGFloat
@@ -42,6 +42,7 @@ struct TodayView: View {
 
     @State private var editingItem: TaskItem? = nil
     @State private var createSlot: TimetableCreateSlot? = nil
+    @State private var showQuickNewSheet: Bool = false
 
     private var isSpace: Bool {
         guard state.selectedTab == .today && state.todayScope == .today else { return false }
@@ -73,49 +74,84 @@ struct TodayView: View {
                 initialEndMinute: slot.endMinute
             )
         }
+        .sheet(isPresented: $showQuickNewSheet) {
+            ItemEditorSheet(state: state, initialDate: state.todayString)
+        }
     }
 
     // MARK: - 今日 Mode (24h Ring + Quiet Paper Sheet)
 
     private var todayRingLayout: some View {
-        HStack(spacing: state.showTodayRightPanel ? 28 : 0) {
-            VStack(spacing: 0) {
-                leftTopBar
+        let panelWidth: CGFloat = 356
+        let panelGap: CGFloat = 28
+        let panelReservation = panelWidth + panelGap
+        let padH: CGFloat = 32
+        let padV: CGFloat = 24
+        let panelOpen = state.showTodayRightPanel
+        let panelSpring = Animation.spring(response: 0.42, dampingFraction: 0.88)
 
-                // Centered proportional 24h ring + Option B four-corner minimalist quadrants (`T` key)
-                ZStack {
-                    DayRingChart(state: state, transition: state.earthTransition)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 6)
+        return GeometryReader { geo in
+            let stageW = max(360, geo.size.width - padH * 2)
+            let openW = max(360, stageW - panelReservation)
+            let ringShiftX: CGFloat = panelOpen ? -(panelReservation / 2.0) : 0
 
-                    if state.showCornerQuadrants && !state.isEditingRoutine {
-                        cornerQuadrantsOverlay
-                            .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            ZStack(alignment: .trailing) {
+                // Layer 1: Constant-width ring/earth stage glides via pure GPU offset (zero reflow/reallocation)
+                VStack(spacing: 0) {
+                    leftTopBar
+                        .padding(.trailing, panelOpen ? panelReservation : 0)
+
+                    ZStack {
+                        DayRingChart(state: state, transition: state.earthTransition)
+                            .frame(width: openW)
+                            .frame(maxHeight: .infinity)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 6)
+                            .offset(x: ringShiftX)
+
+                        if state.showCornerQuadrants && !state.isEditingRoutine {
+                            cornerQuadrantsOverlay
+                                .padding(.trailing, panelOpen ? panelReservation : 0)
+                                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    if state.isEditingRoutine {
+                        VStack(spacing: 8) {
+                            RoutinePresetBar(state: state, isSpace: isSpace)
+                            RoutineInlineControlBar(state: state, isSpace: isSpace)
+                        }
+                        .frame(maxWidth: openW)
+                        .offset(x: ringShiftX)
+                        .transition(.opacity.combined(with: .offset(y: 6)))
                     }
                 }
+                .animation(Motion.cardSpring, value: state.isEditingRoutine)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-                if state.isEditingRoutine {
-                    VStack(spacing: 8) {
-                        RoutinePresetBar(state: state, isSpace: isSpace)
-                        RoutineInlineControlBar(state: state, isSpace: isSpace)
-                    }
-                    .transition(.opacity.combined(with: .offset(y: 6)))
+                // Layer 2: Right schedule card stays mounted and slides smoothly off-screen
+                rightPaperSheet
+                    .frame(width: panelWidth)
+                    .offset(x: panelOpen ? 0 : (panelWidth + padH + 24))
+                    .opacity(panelOpen ? 1.0 : 0.0)
+                    .allowsHitTesting(panelOpen)
+                    .accessibilityHidden(!panelOpen)
+            }
+            .padding(.horizontal, padH)
+            .padding(.vertical, padV)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(panelSpring, value: panelOpen)
+        }
+        .clipped()
+        .onChange(of: state.showTodayRightPanel) { _, visible in
+            if !visible && showComposer {
+                withAnimation(Motion.cardSpring) {
+                    showComposer = false
+                    showManualDatePicker = false
                 }
             }
-            .animation(Motion.cardSpring, value: state.isEditingRoutine)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            if state.showTodayRightPanel {
-                rightPaperSheet
-                    .frame(width: 356)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
         }
-        .animation(Motion.cardSpring, value: state.showTodayRightPanel)
-        .padding(.horizontal, 32)
-        .padding(.vertical, 24)
     }
 
     private var cornerQuadrantsOverlay: some View {
@@ -251,6 +287,20 @@ struct TodayView: View {
                 }
 
                 clockModeSegmentedPill
+
+                Button {
+                    showQuickNewSheet = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.inkSecondary)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Palette.recessed))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("n", modifiers: .command)
+                .help("新建日程 (⌘N)")
+                .accessibilityLabel("新建日程")
             }
 
             SevenDayTimetableView(
@@ -598,6 +648,12 @@ struct TodayView: View {
                         .font(.system(size: 13))
                         .foregroundStyle(isSpace ? Color.white.opacity(0.76) : Palette.inkSecondary)
                         .environment(\.colorScheme, isSpace ? .dark : .light)
+                        .onExitCommand {
+                            withAnimation(Motion.cardSpring) {
+                                showComposer = false
+                                showManualDatePicker = false
+                            }
+                        }
 
                     if useSmart {
                         SmartParsedGreenBadge(label: parsed.previewLabel(relativeTo: state.todayString), isDarkSurface: isSpace) {
@@ -804,13 +860,28 @@ struct TodayView: View {
 
     private func isRowHighlighted(_ item: TaskItem) -> Bool {
         if state.hoveredTaskID == item.id { return true }
-        if case .event(let hovered, _) = state.hoveredRingTarget {
-            return hovered.id == item.id
+        if case .event(let hovered, _) = state.hoveredRingTarget, hovered.id == item.id {
+            return true
+        }
+        if case .event(let inspected, _) = state.effectiveInspectedTarget, inspected.id == item.id {
+            return true
         }
         return false
     }
 
     private func toggleComposer() {
+        if !state.showTodayRightPanel {
+            state.setTodayRightPanelVisible(true)
+            withAnimation(Motion.cardSpring) {
+                showComposer = true
+                showManualDatePicker = false
+                ignoreSmartParse = false
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                titleFocusTrigger += 1
+            }
+            return
+        }
         withAnimation(Motion.cardSpring) {
             showComposer.toggle()
             showManualDatePicker = false

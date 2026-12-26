@@ -89,7 +89,7 @@ private struct StarfieldWipeBackdrop: View {
                 motion: state.spaceMotion,
                 isAppActive: state.isAppActive || transition.isTransitioning,
                 viewLatDeg: state.earthLatitude,
-                opticalCenter: transition.ringCenterInRoot
+                opticalCenter: nil
             )
             .ignoresSafeArea()
             .opacity(transition.isTransitioning ? starAlpha : 1.0)
@@ -200,20 +200,31 @@ struct RootView: View {
                 return nil
             }
 
+            // Primary tab navigation (⌘1–⌘4)
+            if mods == .command && !hasSheetOrPopover {
+                let tabByKeyCode: [UInt16: NavTab] = [
+                    18: .today,
+                    19: .calendar,
+                    20: .quadrant,
+                    21: .anniversary
+                ]
+                if let targetTab = tabByKeyCode[event.keyCode] {
+                    withAnimation(Motion.sidebarSpring) {
+                        state.selectedTab = targetTab
+                    }
+                    return nil
+                }
+            }
+
             // Guard all navigation shortcuts when typing or inside sheets/popovers
             if isTypingInText || hasSheetOrPopover || !mods.isEmpty {
                 return event
             }
 
             switch event.keyCode {
-            case 48: // Tab: collapse/expand Today right card on Today Ring; otherwise cycle 4 primary tabs
-                let forward = !event.modifierFlags.contains(.shift)
-                if state.selectedTab == .today && state.todayScope == .today && forward {
+            case 48: // Tab: dedicated immersive panel toggle on Today Ring (never jumps pages elsewhere)
+                if state.selectedTab == .today && state.todayScope == .today {
                     state.toggleTodayRightPanel()
-                    return nil
-                }
-                withAnimation(Motion.sidebarSpring) {
-                    state.cyclePrimaryTab(forward: forward)
                 }
                 return nil
 
@@ -227,15 +238,15 @@ struct RootView: View {
                 }
                 return (state.selectedTab == .today || state.selectedTab == .quadrant) ? nil : event
 
-            case 14: // E: toggle 3D Earth day-night terminator ring mode on Today
-                if state.selectedTab == .today {
+            case 14: // E: toggle 3D Earth day-night terminator ring mode on Today Ring
+                if state.selectedTab == .today && state.todayScope == .today {
                     state.setEarthModeEnabled(!state.earthModeEnabled)
                     return nil
                 }
                 return event
 
-            case 17: // T: toggle four-corner quadrants overlay around the Today ring (Option B)
-                if state.selectedTab == .today {
+            case 17: // T: toggle four-corner quadrants overlay around the Today Ring (Option B)
+                if state.selectedTab == .today && state.todayScope == .today {
                     withAnimation(.spring(response: 0.22, dampingFraction: 0.82)) {
                         state.showCornerQuadrants.toggle()
                     }
@@ -243,8 +254,12 @@ struct RootView: View {
                 }
                 return event
 
-            case 53: // Esc: dismiss corner quadrants overlay if open
-                if state.selectedTab == .today && state.showCornerQuadrants {
+            case 53: // Esc: dismiss inspected ring item or corner quadrants overlay on Today Ring
+                if state.selectedTab == .today && state.todayScope == .today && state.inspectedRingTarget != nil {
+                    state.clearInspectedRingTarget()
+                    return nil
+                }
+                if state.selectedTab == .today && state.todayScope == .today && state.showCornerQuadrants {
                     withAnimation(.spring(response: 0.18, dampingFraction: 0.86)) {
                         state.showCornerQuadrants = false
                     }
@@ -252,15 +267,15 @@ struct RootView: View {
                 }
                 return event
 
-            case 123, 126: // Left / Up: previous day on Today
-                if state.selectedTab == .today {
+            case 123, 126: // Left / Up: previous day on Today Ring
+                if state.selectedTab == .today && state.todayScope == .today {
                     state.shiftSelectedDate(by: -1)
                     return nil
                 }
                 return event
 
-            case 124, 125: // Right / Down: next day on Today
-                if state.selectedTab == .today {
+            case 124, 125: // Right / Down: next day on Today Ring
+                if state.selectedTab == .today && state.todayScope == .today {
                     state.shiftSelectedDate(by: 1)
                     return nil
                 }
@@ -281,11 +296,11 @@ struct RootView: View {
 }
 
 @main
-struct DaylineAppMain: App {
+struct DayringAppMain: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     var body: some Scene {
-        WindowGroup("Dayline") {
+        WindowGroup("Dayring") {
             RootView(state: appDelegate.sharedState)
         }
         .defaultSize(width: 1180, height: 760)

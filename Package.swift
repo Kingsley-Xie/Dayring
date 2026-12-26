@@ -2,34 +2,34 @@
 import PackageDescription
 
 let package = Package(
-    name: "Dayline",
+    name: "Dayring",
     platforms: [
         .macOS(.v14)
     ],
     products: [
-        .library(name: "DaylineCore", targets: ["DaylineCore"]),
-        .executable(name: "DaylineApp", targets: ["DaylineApp"]),
-        .executable(name: "dayline", targets: ["dayline"])
+        .library(name: "DayringCore", targets: ["DayringCore"]),
+        .executable(name: "DayringApp", targets: ["DayringApp"]),
+        .executable(name: "dayring", targets: ["dayring"])
     ],
     targets: [
         .target(
-            name: "DaylineCore",
+            name: "DayringCore",
             linkerSettings: [
                 .linkedLibrary("sqlite3")
             ]
         ),
         .executableTarget(
-            name: "DaylineApp",
-            dependencies: ["DaylineCore"]
+            name: "DayringApp",
+            dependencies: ["DayringCore"]
         ),
         .executableTarget(
-            name: "dayline",
-            dependencies: ["DaylineCore"],
-            path: "Sources/DaylineCLI"
+            name: "dayring",
+            dependencies: ["DayringCore"],
+            path: "Sources/DayringCLI"
         ),
         .testTarget(
-            name: "DaylineCoreTests",
-            dependencies: ["DaylineCore"]
+            name: "DayringCoreTests",
+            dependencies: ["DayringCore"]
         )
     ],
     swiftLanguageModes: [.v5]

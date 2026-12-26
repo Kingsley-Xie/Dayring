@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 struct AnniversaryEditorSheet: View {
     @ObservedObject var state: AppState

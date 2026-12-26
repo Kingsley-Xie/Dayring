@@ -1,9 +1,9 @@
 import Foundation
 import CoreGraphics
 import Testing
-@testable import DaylineCore
+@testable import DayringCore
 
-struct DaylineCoreTests {
+struct DayringCoreTests {
     @Test func standard24HourClockAngles() {
         // 00:00 at bottom (90°), 06:00 at left (180°), 12:00 at top (270°), 18:00 at right (360°)
         #expect(abs(RingLayoutEngine.angleDegrees(forMinute: 0) - 90) < 0.001)
@@ -118,7 +118,7 @@ struct DaylineCoreTests {
     }
 
     @Test func sqlitePersistenceAndMetaQuadrantTitles() throws {
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayline-test-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayring-test-\(UUID().uuidString)")
         let dbPath = tmpDir.appendingPathComponent("test.sqlite").path
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
@@ -146,7 +146,7 @@ struct DaylineCoreTests {
     }
 
     @Test func multiDaySpansAndMigrationQuery() throws {
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayline-multiday-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayring-multiday-\(UUID().uuidString)")
         let dbPath = tmpDir.appendingPathComponent("test.sqlite").path
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
@@ -187,7 +187,7 @@ struct DaylineCoreTests {
         #expect(evalSolar.dayCount == 7)
 
         // Solar countup: 2026-12-20 from 2026-12-25 = 5 days elapsed
-        let started = AnniversaryItem(title: "Dayline 起航", calendarKind: .solar, mode: .countup, year: 2026, month: 12, day: 20)
+        let started = AnniversaryItem(title: "Dayring 起航", calendarKind: .solar, mode: .countup, year: 2026, month: 12, day: 20)
         let evalUp = AnniversaryEngine.evaluate(started, relativeTo: refNow, calendar: cal)
         #expect(evalUp.dayCount == 5)
         #expect(evalUp.isPast)
@@ -218,7 +218,7 @@ struct DaylineCoreTests {
         #expect(!AnniversaryEngine.occurs(cny, on: jan1, calendar: cal))
 
         // SQLite CRUD
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayline-anniv-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayring-anniv-\(UUID().uuidString)")
         let dbPath = tmpDir.appendingPathComponent("test.sqlite").path
         defer { try? FileManager.default.removeItem(at: tmpDir) }
         let store = try DatabaseStore(path: dbPath)
@@ -301,7 +301,7 @@ struct DaylineCoreTests {
         #expect(RecurrenceEngine.nextDate(after: "2026-12-25", rule: .weekly, calendar: cal) == "2027-01-01")
         #expect(RecurrenceEngine.nextDate(after: "2026-12-25", rule: .monthly, calendar: cal) == "2027-01-25")
 
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayline-recur-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayring-recur-\(UUID().uuidString)")
         let dbPath = tmpDir.appendingPathComponent("test.sqlite").path
         defer { try? FileManager.default.removeItem(at: tmpDir) }
         let store = try DatabaseStore(path: dbPath)
@@ -417,7 +417,7 @@ struct DaylineCoreTests {
 
     @Test func routinePresetPersistenceAndMaxLimit() throws {
         #expect(RoutinePreset.maxPresets == 4)
-        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayline-presets-\(UUID().uuidString)")
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("dayring-presets-\(UUID().uuidString)")
         let dbPath = tmpDir.appendingPathComponent("test.sqlite").path
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 

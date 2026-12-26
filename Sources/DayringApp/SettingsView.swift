@@ -16,7 +16,7 @@ struct SettingsView: View {
     }()
 
     private var cliSample: String {
-        "dayline add --title \"测试日程\" --start 17:00 --end 18:00 --color emerald --json"
+        "dayring add --title \"测试日程\" --start 17:00 --end 18:00 --color emerald --json"
     }
 
     var body: some View {
@@ -579,22 +579,24 @@ struct SettingsView: View {
 
                 settingCard(title: "快捷键速查") {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 10) {
-                        shortcutRow(key: "E", label: "切换 3D 昼夜地球模式")
+                        shortcutRow(key: "⌘1–4", label: "切换今日 / 月历 / 四象限 / 纪念日")
                         shortcutRow(key: "Tab", label: "收起 / 展开首页右侧日程")
+                        shortcutRow(key: "E", label: "切换 3D 昼夜地球模式")
                         shortcutRow(key: "T", label: "显示 / 隐藏首页四角四象限")
                         shortcutRow(key: "Space", label: "切换时间 / 倒计时视图")
                         shortcutRow(key: "⌃ Space", label: "呼出全局随手记")
                         shortcutRow(key: "← / →", label: "首页切换前一天 / 后一天")
+                        shortcutRow(key: "Esc", label: "取消日程选中 / 关闭四角浮层")
                         shortcutRow(key: "中键拖动", label: "地球模式任意处扫动光影")
                         shortcutRow(key: "⌘N / ⌘Z", label: "新建日程 / 撤销操作")
                     }
                 }
 
-                settingCard(title: "关于 Dayline") {
+                settingCard(title: "关于 Dayring（环计划）") {
                     VStack(alignment: .leading, spacing: 8) {
                         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
                         HStack(spacing: 8) {
-                            Text("Dayline v\(ver)")
+                            Text("Dayring v\(ver) · 环计划")
                                 .font(.system(size: 13.5, weight: .semibold, design: .monospaced))
                                 .foregroundStyle(Palette.ink)
                             Text("Universal · macOS 14+")

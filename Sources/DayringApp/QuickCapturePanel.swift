@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 import Carbon.HIToolbox
-import DaylineCore
+import DayringCore
 
 struct ParsedQuickTask: Equatable {
     var title: String

@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import DaylineCore
+import DayringCore
 
 /// True filled annular sector with four crisp, subtle rounded corners (replacing puffy semicircle stroke caps).
 struct RoundedAnnularSectorShape: Shape {
@@ -585,9 +585,9 @@ struct DayRingChart: View {
     @State private var handleDragState: RoutineHandleDragState? = nil
     @State private var routineBodyDrag: RoutineBodyDragState? = nil
     @State private var eventDrag: EventDragState? = nil
-    @State private var hoverPointerMinute: Double? = nil
     @State private var middleDragMinute: Double? = nil
     @State private var lastMiddleDragMinute: Double? = nil
+    @State private var hoverPointerMinute: Double? = nil
 
     var body: some View {
         GeometryReader { geo in
@@ -614,13 +614,22 @@ struct DayRingChart: View {
 
             let isEditing = state.isEditingRoutine
             let earthSphereRadius = cardinalOuterRadius + 3.0 * scaleFactor
-            let activeHover = (isEditing || eventDrag != nil) ? nil : state.effectiveHoveredTarget
+            let activeHover = (isEditing || eventDrag != nil) ? nil : state.effectiveRingFocusTarget
             let hasHover = activeHover != nil
             let centerState = state.centerState
 
             let isWiping = transition.isTransitioning
 
             ZStack {
+                // Background tap catcher to clear clicked ring inspection
+                if !isEditing && state.inspectedRingTarget != nil {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            state.clearInspectedRingTarget()
+                        }
+                }
+
                 // Global middle-mouse drag monitor (works even outside the ring & canvas in Earth Mode!)
                 RingMiddleDragMonitorView(
                     isEnabled: onEarth && !isEditing && !isWiping,
@@ -651,7 +660,7 @@ struct DayRingChart: View {
                         let earthTargetMinute = resolveEarthTargetMinute(activeHover: activeHover)
                         EarthGlobeView(
                             targetMinute: earthTargetMinute,
-                            isInteractiveScrub: false,
+                            lightSpeed: .idleReturn,
                             isDirectDriven: false,
                             viewLonOffsetRad: transition.earthSpinLonOffsetRad,
                             latitudeDeg: state.earthLatitude,
@@ -668,11 +677,19 @@ struct DayRingChart: View {
                 } else if onEarth {
                     let earthCanvasDiameter = (earthSphereRadius / 0.80) * 2.0
                     let earthTargetMinute = resolveEarthTargetMinute(activeHover: activeHover)
-                    let isScrubbing = (middleDragMinute != nil || hoverPointerMinute != nil || activeHover != nil || eventDrag != nil || routineBodyDrag != nil)
+                    let earthLightSpeed: EarthLightSpeed = {
+                        if middleDragMinute != nil || eventDrag != nil || routineBodyDrag != nil {
+                            return .directScrub
+                        }
+                        if state.hoveredRingTarget != nil || state.effectiveInspectedTarget != nil {
+                            return .gentleGlide
+                        }
+                        return .idleReturn
+                    }()
 
                     EarthGlobeView(
                         targetMinute: spinController.isActive ? spinController.liveMinute : earthTargetMinute,
-                        isInteractiveScrub: isScrubbing,
+                        lightSpeed: earthLightSpeed,
                         isDirectDriven: spinController.isActive,
                         viewLonOffsetRad: 0.0,
                         latitudeDeg: state.earthLatitude,
@@ -853,34 +870,67 @@ struct DayRingChart: View {
                         let effEnd = isDraggingThis ? eventDrag?.currentEnd : item.endMinute
 
                         let isHovered = !isEditing && (isDraggingThis || activeHover == .event(item, track: track))
+                        let isInspected: Bool = {
+                            guard !isEditing, !isDraggingThis,
+                                  case .event(let insp, _) = state.effectiveInspectedTarget else { return false }
+                            return insp.id == item.id
+                        }()
                         let isActiveNow = !isEditing && !isDraggingThis && state.isViewingToday && RingLayoutEngine.isActive(item, at: state.currentMinute)
                         let vivid = Palette.eventColor(for: item.colorKey)
                         let baseAlpha: Double = item.isCompleted ? 0.36 : 0.96
-                        let effectiveOpacity: Double = isEditing ? 0.1 : (eventDrag != nil ? (isDraggingThis ? 1.0 : 0.25) : (hasHover ? (isHovered ? 1.0 : 0.25) : baseAlpha))
+                        let effectiveOpacity: Double = isEditing
+                            ? 0.1
+                            : (eventDrag != nil
+                                ? (isDraggingThis ? 1.0 : 0.25)
+                                : (hasHover ? ((isHovered || isInspected) ? 1.0 : 0.25) : baseAlpha))
 
                         if item.isPointEvent {
                             let rad = RingLayoutEngine.angleRadians(forMinute: Double(effStart))
                             let dx = center.x + cos(rad) * radius
                             let dy = center.y + sin(rad) * radius
-                            let dotSize = eventThickness + (isHovered ? 4.5 : (isActiveNow ? 1.5 : 0))
+                            let dotSize = eventThickness + (isInspected ? 5.5 : (isHovered ? 4.5 : (isActiveNow ? 1.5 : 0)))
 
-                            Circle()
-                                .fill(vivid)
-                                .frame(width: dotSize, height: dotSize)
-                                .shadow(
-                                    color: vivid.opacity(isHovered ? 0.44 : 0.20),
-                                    radius: isHovered ? 10 : 4,
-                                    x: 0,
-                                    y: 2
-                                )
-                                .scaleEffect(max(0.01, introProgress))
-                                .position(x: dx, y: dy)
-                                .opacity(effectiveOpacity)
-                                .allowsHitTesting(!isEditing)
-                                .gesture(isEditing ? nil : eventRingDragGesture(for: item, center: center))
-                                .animation(Motion.ringHover, value: isHovered)
-                                .animation(Motion.ringHover, value: hasHover)
-                                .animation(Motion.ringIntro.delay(0.08 + Double(idx) * 0.03), value: introProgress)
+                            ZStack {
+                                if isInspected {
+                                    Circle()
+                                        .stroke(onEarth ? Color.white.opacity(0.92) : vivid.opacity(0.50), lineWidth: 1.8)
+                                        .frame(width: dotSize + 7, height: dotSize + 7)
+                                        .allowsHitTesting(false)
+                                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
+                                }
+                                Circle()
+                                    .fill(vivid)
+                                    .overlay(
+                                        Circle()
+                                            .fill(Color.white.opacity(isInspected ? (onEarth ? 0.20 : 0.14) : 0))
+                                    )
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.white.opacity(isInspected ? 0.90 : 0), lineWidth: 1.2)
+                                    )
+                                    .frame(width: dotSize, height: dotSize)
+                                    .contentShape(Circle())
+                                    .onTapGesture {
+                                        if !isEditing {
+                                            state.toggleInspectEvent(item, track: track)
+                                        }
+                                    }
+                                    .gesture(isEditing ? nil : eventRingDragGesture(for: item, center: center))
+                            }
+                            .shadow(
+                                color: vivid.opacity(isInspected ? (onEarth ? 0.72 : 0.50) : (isHovered ? 0.44 : 0.20)),
+                                radius: isInspected ? 14 : (isHovered ? 10 : 4),
+                                x: 0,
+                                y: 2
+                            )
+                            .scaleEffect(max(0.01, introProgress))
+                            .position(x: dx, y: dy)
+                            .opacity(effectiveOpacity)
+                            .allowsHitTesting(!isEditing)
+                            .animation(Motion.ringHover, value: isHovered)
+                            .animation(Motion.ringHover, value: isInspected)
+                            .animation(Motion.ringHover, value: hasHover)
+                            .animation(Motion.ringIntro.delay(0.08 + Double(idx) * 0.03), value: introProgress)
                         } else {
                             let eVal = effEnd ?? ((effStart + 60) % 1440)
                             let effDur = (eVal > effStart) ? (eVal - effStart) : (1440 - effStart + eVal)
@@ -891,26 +941,61 @@ struct DayRingChart: View {
                             let startDeg = rawStart + inset
                             let endDeg = max(startDeg + 0.6, rawEnd - inset)
                             let animatedEnd = startDeg + max(0.3, (endDeg - startDeg) * introProgress)
-                            let expand: CGFloat = isHovered ? 2.4 : (isActiveNow ? 0.6 : 0)
-
-                            RoundedAnnularSectorShape(
+                            let expand: CGFloat = isInspected ? 3.2 : (isHovered ? 2.4 : (isActiveNow ? 0.6 : 0))
+                            let sector = RoundedAnnularSectorShape(
                                 startDegrees: startDeg,
                                 endDegrees: animatedEnd,
                                 innerRadius: radius - eventThickness / 2.0 - expand,
                                 outerRadius: radius + eventThickness / 2.0 + expand,
                                 cornerRadius: 3.5 * scaleFactor
                             )
-                            .fill(vivid)
+
+                            ZStack {
+                                if isInspected {
+                                    RoundedAnnularSectorShape(
+                                        startDegrees: startDeg - 0.5,
+                                        endDegrees: animatedEnd + 0.5,
+                                        innerRadius: radius - eventThickness / 2.0 - expand - 2.6,
+                                        outerRadius: radius + eventThickness / 2.0 + expand + 2.6,
+                                        cornerRadius: 4.8 * scaleFactor
+                                    )
+                                    .stroke(onEarth ? Color.white.opacity(0.45) : vivid.opacity(0.36), lineWidth: 1.4)
+                                    .allowsHitTesting(false)
+                                    .transition(.opacity)
+                                }
+                                sector
+                                    .fill(vivid)
+                                    .overlay(
+                                        sector
+                                            .fill(Color.white.opacity(isInspected ? (onEarth ? 0.18 : 0.12) : 0))
+                                            .allowsHitTesting(false)
+                                    )
+                                    .overlay(
+                                        sector
+                                            .stroke(
+                                                onEarth ? Color.white.opacity(isInspected ? 0.92 : 0) : Color.white.opacity(isInspected ? 0.85 : 0),
+                                                lineWidth: 1.5
+                                            )
+                                            .allowsHitTesting(false)
+                                    )
+                                    .contentShape(sector)
+                                    .onTapGesture {
+                                        if !isEditing {
+                                            state.toggleInspectEvent(item, track: track)
+                                        }
+                                    }
+                                    .gesture(isEditing ? nil : eventRingDragGesture(for: item, center: center))
+                            }
                             .shadow(
-                                color: vivid.opacity(isHovered ? 0.36 : (isActiveNow && !item.isCompleted ? 0.20 : 0.08)),
-                                radius: isHovered ? 10 : 3,
+                                color: vivid.opacity(isInspected ? (onEarth ? 0.68 : 0.46) : (isHovered ? 0.36 : (isActiveNow && !item.isCompleted ? 0.20 : 0.08))),
+                                radius: isInspected ? 14 : (isHovered ? 10 : 3),
                                 x: 0,
                                 y: 1.5
                             )
                             .opacity(effectiveOpacity)
                             .allowsHitTesting(!isEditing)
-                            .gesture(isEditing ? nil : eventRingDragGesture(for: item, center: center))
                             .animation(Motion.ringHover, value: isHovered)
+                            .animation(Motion.ringHover, value: isInspected)
                             .animation(Motion.ringHover, value: hasHover)
                             .animation(Motion.ringIntro.delay(0.06 + Double(idx) * 0.03), value: introProgress)
                         }
@@ -1050,16 +1135,14 @@ struct DayRingChart: View {
                         routines: state.routineBlocks,
                         tracks: assignments
                     )
-                    if hit != nil && state.earthModeEnabled {
-                        hoverPointerMinute = RingLayoutEngine.minute(forPoint: location, center: center)
-                    } else if hoverPointerMinute != nil {
-                        hoverPointerMinute = nil
-                    }
                     if hit != state.hoveredRingTarget {
                         withAnimation(Motion.ringHover) {
                             state.hoveredRingTarget = hit
                         }
                     }
+                    hoverPointerMinute = (hit != nil && state.earthModeEnabled)
+                        ? RingLayoutEngine.minute(forPoint: location, center: center)
+                        : nil
                 case .ended:
                     hoverPointerMinute = nil
                     if state.hoveredRingTarget != nil {
@@ -1087,6 +1170,8 @@ struct DayRingChart: View {
             }
         }
         .onChange(of: state.selectedDate) { oldDate, newDate in
+            hoverPointerMinute = nil
+            state.clearInspectedRingTarget()
             spinController.spaceMotion = state.spaceMotion
             if state.earthModeEnabled && !state.isEditingRoutine {
                 spinController.handleDateChange(
@@ -1104,15 +1189,19 @@ struct DayRingChart: View {
         }
         .onChange(of: state.earthModeEnabled) { _, enabled in
             if !enabled {
+                hoverPointerMinute = nil
                 spinController.cancel()
             }
         }
         .onChange(of: state.isEditingRoutine) { _, editing in
             if editing {
+                hoverPointerMinute = nil
+                state.clearInspectedRingTarget()
                 spinController.cancel()
             }
         }
         .onDisappear {
+            hoverPointerMinute = nil
             spinController.cancel()
         }
     }
@@ -1152,6 +1241,11 @@ struct DayRingChart: View {
                 trackGap: trackGap
             )
             let isHovered = (activeHover == .event(item, track: track))
+            let isInspected: Bool = {
+                guard case .event(let insp, _) = state.effectiveInspectedTarget else { return false }
+                return insp.id == item.id
+            }()
+            let isHighlighted = isHovered || isInspected
             let midDeg: Double = {
                 let s = item.startMinute ?? 0
                 if item.isPointEvent {
@@ -1169,7 +1263,7 @@ struct DayRingChart: View {
             let safetyGap = 9.5 * scaleFactor
             let minClearR = eventOuterR + safetyGap
 
-            let nsFont = NSFont.systemFont(ofSize: fontSize, weight: isHovered ? .semibold : .medium)
+            let nsFont = NSFont.systemFont(ofSize: fontSize, weight: isHighlighted ? .semibold : .medium)
             let measuredW = ceil((item.title as NSString).size(withAttributes: [.font: nsFont]).width) + 2
 
             let ax = center.x + cosR * minClearR
@@ -1227,11 +1321,11 @@ struct DayRingChart: View {
 
             if layout.boxW >= 18 {
                 let inkColor: Color = onEarth
-                    ? Color.white.opacity(isHovered ? 0.96 : (hasHover ? 0.20 : (item.isCompleted ? 0.34 : 0.78)))
-                    : Palette.ink.opacity(isHovered ? 0.94 : (hasHover ? 0.18 : (item.isCompleted ? 0.32 : 0.72)))
+                    ? Color.white.opacity(isInspected ? 1.0 : (isHovered ? 0.96 : (hasHover ? 0.20 : (item.isCompleted ? 0.34 : 0.78))))
+                    : Palette.ink.opacity(isInspected ? 1.0 : (isHovered ? 0.94 : (hasHover ? 0.18 : (item.isCompleted ? 0.32 : 0.72))))
 
                 Text(item.title)
-                    .font(.system(size: fontSize, weight: isHovered ? .semibold : .medium))
+                    .font(.system(size: fontSize, weight: isHighlighted ? .semibold : .medium))
                     .foregroundStyle(inkColor)
                     .lineLimit(1)
                     .truncationMode(.tail)
@@ -1240,6 +1334,7 @@ struct DayRingChart: View {
                     .position(x: layout.boxX, y: layout.boxY)
                     .opacity((introProgress > 0.65 ? 1.0 : 0.0) * extraOpacity)
                     .animation(Motion.ringHover, value: isHovered)
+                    .animation(Motion.ringHover, value: isInspected)
                     .animation(Motion.ringHover, value: hasHover)
                     .allowsHitTesting(false)
             }
@@ -1921,11 +2016,14 @@ struct DayRingChart: View {
                         color: (isHovered || isSelectedInEdit) ? (earthStyle ? Color.black.opacity(0.45) : Palette.routineInk(for: block.colorKey).opacity(0.18)) : .clear,
                         radius: (isHovered || isSelectedInEdit) ? 9 : 0
                     )
-                    .onTapGesture {
+                    .onTapGesture { location in
                         if isEditing {
                             withAnimation(Motion.snappy) {
                                 state.selectedRoutineID = block.id
                             }
+                        } else if !eventDragActive {
+                            let clickedMinute = RingLayoutEngine.minute(forPoint: location, center: center)
+                            state.inspectRoutine(block, atMinute: clickedMinute)
                         }
                     }
                     .onLongPressGesture(minimumDuration: 0.32) {
@@ -2147,11 +2245,8 @@ struct DayRingChart: View {
             let dur = (bDrag.currentEnd >= bDrag.currentStart) ? (bDrag.currentEnd - bDrag.currentStart) : (1440 - bDrag.currentStart + bDrag.currentEnd)
             return Double(mod1440(bDrag.currentStart + dur / 2))
         }
-        if let hoverMin = hoverPointerMinute {
-            return hoverMin
-        }
-        if let hover = activeHover {
-            switch hover {
+        if let hovered = state.hoveredRingTarget {
+            switch hovered {
             case .event(let item, _):
                 guard let s = item.startMinute else { return state.currentFractionalMinute }
                 if let dur = item.durationMinutes {
@@ -2159,7 +2254,19 @@ struct DayRingChart: View {
                 }
                 return Double(s)
             case .routine(let block):
-                return Double(mod1440(block.startMinute + block.durationMinutes / 2))
+                return hoverPointerMinute ?? Double(mod1440(block.startMinute + block.durationMinutes / 2))
+            }
+        }
+        if let inspected = state.effectiveInspectedTarget {
+            switch inspected {
+            case .event(let item, _):
+                guard let s = item.startMinute else { return state.currentFractionalMinute }
+                if let dur = item.durationMinutes {
+                    return Double(mod1440(s + dur / 2))
+                }
+                return Double(s)
+            case .routine(let block):
+                return state.inspectedRingMinute ?? Double(mod1440(block.startMinute + block.durationMinutes / 2))
             }
         }
         return state.currentFractionalMinute
@@ -2198,7 +2305,20 @@ struct DayRingChart: View {
         let earthTitleSize = max(30, min(50, earthSphereRadius * 0.34))
         let earthTimeSize = max(16, min(23, earthSphereRadius * 0.155))
         let earthMaxWidth = max(150, earthSphereRadius * 1.56)
-        let earthOffsetY = onEarth ? (-earthSphereRadius * 0.26) : 0
+        let isShowingInspectedEvent: Bool = {
+            guard case .hoveredEvent(let item) = centerState.source,
+                  case .event(let insp, _) = state.effectiveInspectedTarget else { return false }
+            return insp.id == item.id
+        }()
+        let inspectedEventNotes: String? = {
+            guard isShowingInspectedEvent,
+                  case .hoveredEvent(let item) = centerState.source else { return nil }
+            let trimmed = item.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }()
+        let earthOffsetY: CGFloat = onEarth
+            ? (inspectedEventNotes != nil ? -earthSphereRadius * 0.31 : -earthSphereRadius * 0.26)
+            : (inspectedEventNotes != nil ? -14 * scale : 0)
         let activeDayOffset: Int = {
             if spinController.isActive, let live = spinController.liveDayOffsetFromToday {
                 return live
@@ -2496,11 +2616,20 @@ struct DayRingChart: View {
                         }
                     }
                 } else {
-                    let isHoveredRoutineLiveScrub: Bool = {
-                        guard onEarth, hoverPointerMinute != nil else { return false }
-                        if case .hoveredRoutine = centerState.source { return true }
-                        return false
+                    let isLiveHoveredRoutineTime: Bool = {
+                        guard onEarth,
+                              state.hoveredRingTarget != nil,
+                              hoverPointerMinute != nil,
+                              case .hoveredRoutine = centerState.source else { return false }
+                        return true
                     }()
+                    let isInspectedRoutineClickedTime: Bool = {
+                        guard onEarth, !isLiveHoveredRoutineTime, let _ = state.inspectedRingMinute,
+                              case .hoveredRoutine(let block) = centerState.source,
+                              case .routine(let insp) = state.effectiveInspectedTarget else { return false }
+                        return insp.id == block.id
+                    }()
+                    let isShowingRoutinePointerTime = isLiveHoveredRoutineTime || isInspectedRoutineClickedTime
                     let isShowingCountdown: Bool = {
                         guard state.clockMode == .countdown else { return false }
                         switch centerState.source {
@@ -2511,8 +2640,11 @@ struct DayRingChart: View {
                         }
                     }()
                     let subtitleText: String = {
-                        if isHoveredRoutineLiveScrub, let hMin = hoverPointerMinute {
-                            return DateFormatting.formatMinute(mod1440(Int(hMin.rounded())))
+                        if isLiveHoveredRoutineTime, let liveHoverMin = hoverPointerMinute {
+                            return DateFormatting.formatMinute(mod1440(Int(liveHoverMin.rounded())))
+                        }
+                        if isInspectedRoutineClickedTime, let clickedMin = state.inspectedRingMinute {
+                            return DateFormatting.formatMinute(mod1440(Int(clickedMin.rounded())))
                         }
                         return centerSubtitle(for: centerState)
                     }()
@@ -2534,13 +2666,24 @@ struct DayRingChart: View {
 
                     HStack(spacing: 8) {
                         Text(subtitleText)
-                            .font(.system(size: onEarth ? earthTimeSize : max(12, min(15, 12 * scale)), weight: (onEarth && (isShowingCountdown || isHoveredRoutineLiveScrub)) ? .medium : .regular, design: .monospaced))
+                            .font(.system(size: onEarth ? earthTimeSize : max(12, min(15, 12 * scale)), weight: (onEarth && (isShowingCountdown || isShowingRoutinePointerTime)) ? .medium : .regular, design: .monospaced))
                             .monospacedDigit()
-                            .foregroundStyle((onEarth && (isShowingCountdown || isHoveredRoutineLiveScrub)) ? warmInk : secondaryInk)
+                            .foregroundStyle((onEarth && (isShowingCountdown || isShowingRoutinePointerTime)) ? warmInk : secondaryInk)
                             .lineLimit(1)
                         if onEarth, let badge = dayOffsetBadge {
                             spinBadgePill(badge, warmInk: warmInk, fontSize: earthTimeSize)
                         }
+                    }
+
+                    if let notes = inspectedEventNotes {
+                        Text(notes)
+                            .font(.system(size: onEarth ? max(11.5, min(13.5, earthSphereRadius * 0.088)) : max(11.5, min(13.5, 11.5 * scale)), weight: .regular))
+                            .foregroundStyle(onEarth ? Color.white.opacity(0.76) : secondaryInk)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(onEarth ? 2 : 3)
+                            .padding(.horizontal, onEarth ? 14 : 12)
+                            .padding(.top, 2)
+                            .transition(.opacity.combined(with: .offset(y: 4)))
                     }
                 }
             }
@@ -2551,6 +2694,7 @@ struct DayRingChart: View {
             .id(transitionKey(centerState: centerState, showClock: showClock, onEarth: onEarth))
             .transition(.opacity.combined(with: .scale(scale: 0.97)).combined(with: .offset(y: 3)))
             .animation(.spring(response: 0.15, dampingFraction: 0.88), value: centerState.source)
+            .animation(Motion.snappy, value: inspectedEventNotes != nil)
             .animation(Motion.snappy, value: state.clockMode)
             .allowsHitTesting(false)
         }

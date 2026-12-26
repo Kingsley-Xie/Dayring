@@ -219,9 +219,23 @@ fragment float4 earthFragment(
 }
 """
 
+enum EarthLightSpeed: Equatable {
+    case directScrub  // middle-mouse drag, event drag, routine body drag
+    case gentleGlide  // hover or click-inspected ring item (zero-delay planetary inertia)
+    case idleReturn   // slow, majestic return to real current time
+
+    var omega: Double {
+        switch self {
+        case .directScrub: return 16.0
+        case .gentleGlide: return 5.2
+        case .idleReturn:  return 2.4
+        }
+    }
+}
+
 struct EarthGlobeView: NSViewRepresentable {
     let targetMinute: Double
-    let isInteractiveScrub: Bool
+    var lightSpeed: EarthLightSpeed = .idleReturn
     var isDirectDriven: Bool = false
     var viewLonOffsetRad: Double = 0.0
     var latitudeDeg: Double = 31.23
@@ -252,7 +266,7 @@ struct EarthGlobeView: NSViewRepresentable {
     func updateNSView(_ nsView: MTKView, context: Context) {
         let c = context.coordinator
         c.targetMinute = targetMinute
-        c.isInteractiveScrub = isInteractiveScrub
+        c.lightSpeed = lightSpeed
         c.isDirectDriven = isDirectDriven
         c.viewLonOffsetRad = viewLonOffsetRad
         c.latitudeDeg = latitudeDeg
@@ -274,7 +288,9 @@ struct EarthGlobeView: NSViewRepresentable {
 
         var targetMinute: Double
         var displayedMinute: Double
-        var isInteractiveScrub: Bool = false
+        private var velocityMinutesPerSec: Double = 0.0
+        private var lastDrawTime: TimeInterval = 0.0
+        var lightSpeed: EarthLightSpeed = .idleReturn
         var isDirectDriven: Bool = false
         var viewLonOffsetRad: Double = 0.0
         var latitudeDeg: Double = 31.23
@@ -342,7 +358,7 @@ struct EarthGlobeView: NSViewRepresentable {
 
         func updateRenderCadence(for view: MTKView, needsCatchUp: Bool) {
             let isOccluded = view.window.map { !$0.occlusionState.contains(.visible) } ?? false
-            let activeMotion = isTransitioning || isInteractiveScrub || isDirectDriven
+            let activeMotion = isTransitioning || lightSpeed == .directScrub || isDirectDriven
             let shouldPause = hasRenderedInitialFrame && (isOccluded || (!isAppActive && !activeMotion))
             if view.isPaused != shouldPause {
                 view.isPaused = shouldPause
@@ -358,18 +374,41 @@ struct EarthGlobeView: NSViewRepresentable {
         func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
         func draw(in view: MTKView) {
+            let now = ProcessInfo.processInfo.systemUptime
+            let rawDt = (lastDrawTime > 0) ? (now - lastDrawTime) : (1.0 / 60.0)
+            lastDrawTime = now
+            let dt = (rawDt > 0.12) ? (1.0 / 60.0) : min(max(rawDt, 1.0 / 240.0), 0.05)
+
             var needsCatchUp = false
             if isDirectDriven {
                 displayedMinute = targetMinute
+                velocityMinutesPerSec = 0.0
             } else {
                 // Smooth shortest-path circular 24h interpolation
                 var delta = (targetMinute - displayedMinute).truncatingRemainder(dividingBy: 1440.0)
                 if delta > 720.0 { delta -= 1440.0 }
                 if delta < -720.0 { delta += 1440.0 }
-                needsCatchUp = abs(delta) > 0.25
-                let alpha = isInteractiveScrub ? 0.28 : 0.042
-                displayedMinute += delta * alpha
-                displayedMinute = ((displayedMinute.truncatingRemainder(dividingBy: 1440.0)) + 1440.0).truncatingRemainder(dividingBy: 1440.0)
+
+                if abs(delta) <= 0.15 && abs(velocityMinutesPerSec) <= 0.3 {
+                    displayedMinute = targetMinute
+                    velocityMinutesPerSec = 0.0
+                    needsCatchUp = false
+                } else {
+                    // Analytical critically damped spring (zeta = 1.0): unconditionally stable at any FPS
+                    // e = displayedMinute - targetMinute = -delta
+                    let e0 = -delta
+                    let v0 = velocityMinutesPerSec
+                    let w = lightSpeed.omega
+                    let decay = exp(-w * dt)
+                    let c = v0 + w * e0
+                    let eNext = decay * (e0 + c * dt)
+                    let vNext = decay * (v0 - w * c * dt)
+
+                    displayedMinute = targetMinute + eNext
+                    displayedMinute = ((displayedMinute.truncatingRemainder(dividingBy: 1440.0)) + 1440.0).truncatingRemainder(dividingBy: 1440.0)
+                    velocityMinutesPerSec = vNext
+                    needsCatchUp = abs(eNext) > 0.20 || abs(vNext) > 0.50
+                }
             }
 
             guard let commandQueue,
@@ -498,8 +537,8 @@ struct StarfieldCanvasView: View {
                 let fullRect = CGRect(origin: .zero, size: size)
                 context.fill(Path(fullRect), with: .color(Palette.spaceCanvas))
 
-                // Optical center aligned with Earth's center on the Today stage
-                let center = opticalCenter ?? CGPoint(x: max(220, (size.width - 384) * 0.5), y: size.height * 0.53)
+                // Keep starfield perspective steadily anchored to the full canvas center
+                let center = opticalCenter ?? CGPoint(x: size.width * 0.5, y: size.height * 0.52)
                 let focalLength = max(size.width, size.height) * 0.72
 
                 // Soft deep-indigo radial depth tint behind the left/ring stage

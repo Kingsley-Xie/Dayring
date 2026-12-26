@@ -8,7 +8,7 @@ public final class DatabaseWatcher {
     private var dirFD: Int32 = -1
     private var timer: DispatchSourceTimer?
     private var lastSeq: Int
-    private let queue = DispatchQueue(label: "com.dayline.dbwatcher")
+    private let queue = DispatchQueue(label: "com.dayring.dbwatcher")
 
     public init(store: DatabaseStore, onChange: @escaping (Int) -> Void) {
         self.store = store

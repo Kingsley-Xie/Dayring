@@ -3,7 +3,7 @@ import AppKit
 import Combine
 import UserNotifications
 import ServiceManagement
-@preconcurrency import DaylineCore
+@preconcurrency import DayringCore
 
 enum NavTab: String, CaseIterable, Identifiable {
     case today
@@ -117,7 +117,7 @@ final class NotificationService {
 
     static func authorizationSummary() async -> String {
         guard isBundleAvailable else {
-            return "当前为裸可执行文件，请在 Dayline.app 包内测试系统通知。"
+            return "当前为裸可执行文件，请在 Dayring.app 包内测试系统通知。"
         }
         let settings = await UNUserNotificationCenter.current().notificationSettings()
         switch settings.authorizationStatus {
@@ -147,7 +147,7 @@ final class NotificationService {
         guard isBundleAvailable else { return 0 }
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        let oldIDs = pending.map(\.identifier).filter { $0.hasPrefix("dayline.item.") }
+        let oldIDs = pending.map(\.identifier).filter { $0.hasPrefix("dayring.item.") || $0.hasPrefix("dayline.item.") }
         if !oldIDs.isEmpty {
             center.removePendingNotificationRequests(withIdentifiers: oldIDs)
         }
@@ -192,7 +192,7 @@ final class NotificationService {
             let comps = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
             let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
             let req = UNNotificationRequest(
-                identifier: "dayline.item.\(item.id.uuidString)",
+                identifier: "dayring.item.\(item.id.uuidString)",
                 content: content,
                 trigger: trigger
             )
@@ -214,15 +214,15 @@ final class NotificationService {
         do {
             let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
             guard granted else {
-                return "通知权限未授予，请前往「系统设置 → 通知 → Dayline」开启。"
+                return "通知权限未授予，请前往「系统设置 → 通知 → Dayring」开启。"
             }
             let content = UNMutableNotificationContent()
-            content.title = "Dayline 通知验证"
+            content.title = "Dayring 通知验证"
             content.body = "这是提前 \(Int(delaySeconds)) 秒排程的本地通知（退出应用后也应正常送达）。"
             content.sound = .default
 
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: delaySeconds, repeats: false)
-            let req = UNNotificationRequest(identifier: "dayline.m1.probe.\(Int(Date().timeIntervalSince1970))", content: content, trigger: trigger)
+            let req = UNNotificationRequest(identifier: "dayring.m1.probe.\(Int(Date().timeIntervalSince1970))", content: content, trigger: trigger)
             try await center.add(req)
             return "已排程 \(Int(delaySeconds)) 秒后的测试通知，可按 ⌘Q 退出验证。"
         } catch {
@@ -376,6 +376,8 @@ final class AppState: ObservableObject {
 
     @Published var hoveredRingTarget: RingTarget? = nil
     @Published var hoveredTaskID: UUID? = nil
+    @Published var inspectedRingTarget: RingTarget? = nil
+    @Published var inspectedRingMinute: Double? = nil
     @Published var isEditingRoutine: Bool = false
     @Published var selectedRoutineID: UUID? = nil
     @Published var soundEnabled: Bool = true
@@ -413,7 +415,7 @@ final class AppState: ObservableObject {
     }
 
     let store: DatabaseStore
-    private let dbWriteQueue = DispatchQueue(label: "com.dayline.dbwrite", qos: .userInitiated)
+    private let dbWriteQueue = DispatchQueue(label: "com.dayring.dbwrite", qos: .userInitiated)
     private var watcher: DatabaseWatcher?
     private var clockCancellable: AnyCancellable?
     private var observers: [NSObjectProtocol] = []
@@ -442,7 +444,7 @@ final class AppState: ObservableObject {
             try db.seedDefaultAnniversariesIfEmpty()
             self.store = db
         } catch {
-            let fallback = NSTemporaryDirectory() + "dayline-fallback.sqlite"
+            let fallback = NSTemporaryDirectory() + "dayring-fallback.sqlite"
             self.dbPath = fallback
             let db = try! DatabaseStore(path: fallback)
             try? db.seedDefaultsIfEmpty(today: today)
@@ -599,6 +601,65 @@ final class AppState: ObservableObject {
         return nil
     }
 
+    var effectiveInspectedTarget: RingTarget? {
+        guard let inspectedRingTarget else { return nil }
+        switch inspectedRingTarget {
+        case .event(let item, _):
+            guard let assignment = trackAssignments.first(where: { $0.item.id == item.id }) else {
+                return nil
+            }
+            return .event(assignment.item, track: assignment.trackIndex)
+        case .routine(let block):
+            guard let live = routineBlocks.first(where: { $0.id == block.id }) else {
+                return nil
+            }
+            return .routine(live)
+        }
+    }
+
+    var effectiveRingFocusTarget: RingTarget? {
+        effectiveHoveredTarget ?? effectiveInspectedTarget
+    }
+
+    func clearInspectedRingTarget() {
+        guard inspectedRingTarget != nil || inspectedRingMinute != nil else { return }
+        withAnimation(Motion.ringHover) {
+            inspectedRingTarget = nil
+            inspectedRingMinute = nil
+        }
+    }
+
+    func toggleInspectEvent(_ item: TaskItem, track: Int) {
+        withAnimation(Motion.ringHover) {
+            if case .event(let existing, _) = effectiveInspectedTarget, existing.id == item.id {
+                inspectedRingTarget = nil
+                inspectedRingMinute = nil
+            } else {
+                inspectedRingTarget = .event(item, track: track)
+                inspectedRingMinute = nil
+            }
+        }
+    }
+
+    func inspectRoutine(_ block: RoutineBlock, atMinute clickedMinute: Double) {
+        let normClicked = ((clickedMinute.truncatingRemainder(dividingBy: 1440.0)) + 1440.0).truncatingRemainder(dividingBy: 1440.0)
+        withAnimation(Motion.ringHover) {
+            if case .routine(let existing) = effectiveInspectedTarget,
+               existing.id == block.id,
+               let prevMin = inspectedRingMinute {
+                var diff = abs(normClicked - prevMin)
+                if diff > 720.0 { diff = 1440.0 - diff }
+                if diff <= 25.0 {
+                    inspectedRingTarget = nil
+                    inspectedRingMinute = nil
+                    return
+                }
+            }
+            inspectedRingTarget = .routine(block)
+            inspectedRingMinute = normClicked
+        }
+    }
+
     var todayScheduledItems: [TaskItem] {
         let today = todayString
         return allItems
@@ -640,7 +701,7 @@ final class AppState: ObservableObject {
     var centerState: RingCenterState {
         RingLayoutEngine.resolveCenterState(
             nowMinute: currentMinute,
-            hovered: effectiveHoveredTarget,
+            hovered: effectiveRingFocusTarget,
             routines: routineBlocks,
             timedEvents: isViewingToday ? scheduledItemsForSelectedDay : []
         )
@@ -942,9 +1003,7 @@ final class AppState: ObservableObject {
     }
 
     func setTodayRightPanelVisible(_ visible: Bool) {
-        withAnimation(Motion.cardSpring) {
-            showTodayRightPanel = visible
-        }
+        showTodayRightPanel = visible
         try? store.setMeta(key: "today_right_panel_visible", value: visible ? "1" : "0")
     }
 
@@ -1080,7 +1139,7 @@ final class AppState: ObservableObject {
 
     func setLaunchAtLogin(_ enabled: Bool) {
         guard NotificationService.isBundleAvailable else {
-            showToast("请在 Dayline.app 包内设置开机自启动")
+            showToast("请在 Dayring.app 包内设置开机自启动")
             return
         }
         do {
@@ -1091,7 +1150,7 @@ final class AppState: ObservableObject {
             }
             refreshLaunchAtLoginStatus()
             if enabled && SMAppService.mainApp.status == .requiresApproval {
-                showToast("请在「系统设置 → 登录项」中允许 Dayline")
+                showToast("请在「系统设置 → 登录项」中允许 Dayring")
             }
         } catch {
             refreshLaunchAtLoginStatus()
@@ -1588,6 +1647,8 @@ final class AppState: ObservableObject {
             selectedDate = dateString
             hoveredRingTarget = nil
             hoveredTaskID = nil
+            inspectedRingTarget = nil
+            inspectedRingMinute = nil
         }
     }
 
@@ -1716,8 +1777,8 @@ final class AppState: ObservableObject {
     func exportDatabaseBackup() {
         store.checkpointWAL()
         let panel = NSSavePanel()
-        panel.title = "备份 Dayline 数据库"
-        panel.nameFieldStringValue = "Dayline-backup-\(todayString).sqlite"
+        panel.title = "备份 Dayring 数据库"
+        panel.nameFieldStringValue = "Dayring-backup-\(todayString).sqlite"
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         guard panel.runModal() == .OK, let dstURL = panel.url else { return }

@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import DaylineCore
+import DayringCore
 
 /// Non-activating borderless panel that sits gracefully on the desktop layer without stealing focus.
 private final class DesktopWidgetPanel: NSPanel {
@@ -325,7 +325,7 @@ struct DesktopMiniRingWidgetView: View {
             onOpenMain()
         }
         .contextMenu {
-            Button("打开 Dayline") {
+            Button("打开 Dayring") {
                 onOpenMain()
             }
             Button(state.desktopWidgetSize == "medium" ? "切换为小号 (176)" : "切换为中号 (216)") {

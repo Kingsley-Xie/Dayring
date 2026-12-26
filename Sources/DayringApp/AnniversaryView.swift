@@ -1,5 +1,5 @@
 import SwiftUI
-import DaylineCore
+import DayringCore
 
 private enum AnniversaryFilter: String, CaseIterable {
     case all = "全部"
